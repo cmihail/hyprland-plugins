@@ -5,7 +5,8 @@
 #include <hyprutils/string/VarList.hpp>
 
 // Fields of a button config value, before color parsing:
-// text_color, bg_color, icon_inactive, icon_active, command, [condition]
+// text_color, bg_color, icon_inactive, icon_active, command, [condition], [show_if]
+// Empty fields are dropped by the parser, so show_if needs a non-empty condition before it.
 struct SButtonConfigFields {
     std::string textColor;
     std::string bgColor;
@@ -13,6 +14,7 @@ struct SButtonConfigFields {
     std::string iconActive;
     std::string command;
     std::string condition;
+    std::string showIf;
 };
 
 inline std::expected<SButtonConfigFields, std::string> splitButtonConfig(const std::string& value) {
@@ -30,6 +32,9 @@ inline std::expected<SButtonConfigFields, std::string> splitButtonConfig(const s
 
     if (vars.size() >= 6)
         fields.condition = vars[5];
+
+    if (vars.size() >= 7)
+        fields.showIf = vars[6];
 
     return fields;
 }

@@ -59,15 +59,16 @@ static std::expected<void, std::string> addButton(const std::string& value) {
     button.icon_active = fields->iconActive;
     button.command = fields->command;
     button.condition = fields->condition;
+    button.show_if = fields->showIf;
 
     g_pGlobalState->buttons.push_back(button);
 
     // Print parsed values for debugging
     Log::logger->log(Log::INFO,
         "[window-actions] Added button: text_color={}, bg_color={}, "
-        "inactive={}, active={}, cmd={}, condition={}",
+        "inactive={}, active={}, cmd={}, condition={}, show_if={}",
         fields->textColor, fields->bgColor, button.icon_inactive, button.icon_active,
-        button.command, button.condition);
+        button.command, button.condition, button.show_if);
 
     return {};
 }

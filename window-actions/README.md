@@ -78,7 +78,7 @@ plugin {
 Define custom buttons with the `window_actions_button` keyword:
 
 ```conf
-# Format: window_actions_button = text_color, bg_color, inactive_icon, active_icon, command, [condition]
+# Format: window_actions_button = text_color, bg_color, inactive_icon, active_icon, command, [condition], [show_if]
 
 # Close button - red text on dark background
 window_actions_button = rgb(ff4040), rgb(333333), ⨯, ⨯, hyprctl dispatch killactive,
@@ -94,6 +94,9 @@ window_actions_button = rgb(40ff40), rgb(666666), •, ⠶, hyprctl dispatch tog
 
 # Default colors example (empty color fields use defaults)
 window_actions_button = , , ⚙, ⚙, notify-send "Window Info" "$(hyprctl activewindow)",
+
+# Shown only on floating windows (7th field), other buttons close the gap
+window_actions_button = rgb(e6e6e6), rgb(b58900), ▁, ▁, hyprctl dispatch movetoworkspacesilent special:minimized, floating, floating
 ```
 
 ### Configuration Parameters
@@ -106,6 +109,7 @@ Each `window_actions_button` line follows this format:
 - **active_icon**: Unicode icon shown when condition is true (or during active operations like dragging)
 - **command**: Shell command to execute when button is clicked, or special commands like `__movewindow__`
 - **condition** (optional): Window state to check for icon switching
+- **show_if** (optional): Window state the button is shown in; empty means every window. Hidden buttons leave no gap. Empty fields are dropped when parsing, so a `show_if` needs a non-empty `condition` before it
 
 #### Special Commands
 - **`__movewindow__`**: Enables window dragging functionality with visual feedback
@@ -125,6 +129,7 @@ Each `window_actions_button` line follows this format:
   - Set to `1.0` for no transparency effect (default)
 
 #### Available Conditions
+Used by both `condition` and `show_if`:
 - `fullscreen` - Window is in fullscreen mode
 - `grouped` - Window is part of a group
 - `floating` - Window is in floating mode

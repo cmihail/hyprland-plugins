@@ -67,6 +67,7 @@ class CWindowActionsBar : public IHyprWindowDecoration {
     void                      handleUpEvent(SCallbackInfo& info);
     void                      handleMovement();
     int                       getButtonIndex(Vector2D coords);
+    std::vector<size_t>       visibleButtons();
     bool                      getWindowState(const std::string& condition);
     void                      executeCommand(const std::string& command);
 

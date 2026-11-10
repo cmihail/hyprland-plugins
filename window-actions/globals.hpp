@@ -17,6 +17,7 @@ struct SWindowActionButton {
     std::string icon_active = "";
     std::string command = "";
     std::string condition = "";
+    std::string show_if = "";
     CHyprColor  text_color = {0};
     CHyprColor  bg_color = {0};
 };

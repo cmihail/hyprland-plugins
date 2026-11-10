@@ -276,15 +276,26 @@ void CWindowActionsBar::handleMovement() {
     Log::logger->log(Log::INFO, "[window-actions] Dragging initiated");
 }
 
+// Config indices of the buttons shown on this window, in slot order. Hidden buttons leave no gap.
+std::vector<size_t> CWindowActionsBar::visibleButtons() {
+    std::vector<size_t> visible;
+    for (size_t i = 0; i < g_pGlobalState->buttons.size(); i++) {
+        const auto& showIf = g_pGlobalState->buttons[i].show_if;
+        if (showIf.empty() || getWindowState(showIf))
+            visible.push_back(i);
+    }
+    return visible;
+}
+
 int CWindowActionsBar::getButtonIndex(Vector2D coords) {
     const float buttonSize = getButtonSize();
-    const size_t buttonCount = g_pGlobalState->buttons.size();
+    const auto  visible    = visibleButtons();
 
-    for (size_t i = 0; i < buttonCount; i++) {
-        float startX = i * (buttonSize + BUTTON_SPACING);
+    for (size_t slot = 0; slot < visible.size(); slot++) {
+        float startX = slot * (buttonSize + BUTTON_SPACING);
         if (coords.x >= startX && coords.x <= startX + buttonSize &&
             coords.y >= 0 && coords.y <= buttonSize) {
-            return static_cast<int>(i);
+            return static_cast<int>(visible[slot]);
         }
     }
     return -1;
@@ -481,12 +492,16 @@ void CWindowActionsBar::renderPass(PHLMONITOR pMonitor, const float& a) {
     const Vector2D bufferSize = {buttonSize * pMonitor->m_scale, buttonSize * pMonitor->m_scale};
     renderButtonTexts(bufferSize, pMonitor->m_scale);
 
-    // Render all configured buttons
-    for (size_t i = 0; i < g_pGlobalState->buttons.size() && i < m_pButtonTextures.size(); i++) {
+    const auto visible = visibleButtons();
+    for (size_t slot = 0; slot < visible.size(); slot++) {
+        const size_t i = visible[slot];
+        if (i >= m_pButtonTextures.size())
+            continue;
+
         const auto& button = g_pGlobalState->buttons[i];
 
         CBox buttonBox = {PWINDOW->positionAnimation()->value().x - pMonitor->m_position.x +
-                              static_cast<float>(i) * (buttonSize + BUTTON_SPACING),
+                              static_cast<float>(slot) * (buttonSize + BUTTON_SPACING),
                           PWINDOW->positionAnimation()->value().y - pMonitor->m_position.y,
                           buttonSize, buttonSize};
 

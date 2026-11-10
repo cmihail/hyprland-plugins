@@ -5,7 +5,7 @@
 plugin = /path/to/your/window-actions.so
 
 # Configure window action buttons
-# Format: text_color, bg_color, icon_inactive, icon_active, command, [condition]
+# Format: text_color, bg_color, icon_inactive, icon_active, command, [condition], [show_if]
 
 # Example: Add a move window button (with visual feedback)
 # The icon will change from inactive to active while dragging
@@ -18,6 +18,9 @@ window_actions_button = rgba(ff6b6bff), rgba(333333dd), ✕, ✕, hyprctl dispat
 
 # Example: Add maximize/restore button
 window_actions_button = rgba(4ecdc4ff), rgba(333333dd), □, ◊, hyprctl dispatch fullscreen 1, fullscreen
+
+# Example: minimize button shown only on floating windows (7th field is show_if)
+window_actions_button = rgba(e6e6e6ff), rgba(b58900dd), ▁, ▁, hyprctl dispatch movetoworkspacesilent special:minimized, floating, floating
 
 # Configure plugin settings (optional)
 plugin:window_actions:button_size = 15

@@ -36,6 +36,25 @@ TEST(ButtonConfigTest, ParsesLuaDispatchCommand) {
     EXPECT_EQ(fields->command, "hyprctl dispatch 'hl.dsp.window.close()'");
 }
 
+TEST(ButtonConfigTest, ShowIfIsEmptyWithoutSeventhField) {
+    auto fields = splitButtonConfig(
+        "rgba(e6e6e6ff), rgba(268bd2dd), ⬈, ⬋, hyprctl dispatch fullscreen 1, fullscreen");
+    ASSERT_TRUE(fields.has_value());
+    EXPECT_EQ(fields->showIf, "");
+}
+
+TEST(ButtonConfigTest, ParsesShowIfAndLuaTableWithSemicolons) {
+    const std::string command =
+        "hyprctl dispatch \"hl.dsp.window.move({ workspace = 'special:minimized'; "
+        "follow = false })\"";
+    auto fields = splitButtonConfig(
+        "rgba(e6e6e6ff), rgba(b58900dd), ▁, ▁, " + command + ", floating, floating");
+    ASSERT_TRUE(fields.has_value());
+    EXPECT_EQ(fields->command, command);
+    EXPECT_EQ(fields->condition, "floating");
+    EXPECT_EQ(fields->showIf, "floating");
+}
+
 TEST(ButtonConfigTest, RejectsTooFewFields) {
     auto fields = splitButtonConfig("rgba(e6e6e6ff), rgba(dc322fdd), ⨯, ⨯");
     ASSERT_FALSE(fields.has_value());
