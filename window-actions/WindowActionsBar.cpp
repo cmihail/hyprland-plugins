@@ -301,9 +301,12 @@ int CWindowActionsBar::getButtonIndex(Vector2D coords) {
     return -1;
 }
 
-void CWindowActionsBar::executeCommand(const std::string& command) {
-    if (command.empty())
+void CWindowActionsBar::executeCommand(const std::string& configuredCommand) {
+    if (configuredCommand.empty())
         return;
+
+    const auto PWINDOW = m_pWindow.lock();
+    const auto command = PWINDOW ? expandWindowAddress(configuredCommand, std::format("0x{:x}", (uintptr_t)PWINDOW.get())) : configuredCommand;
 
     Log::logger->log(Log::INFO, "[window-actions] Executing command: {}", command);
 
@@ -315,7 +318,6 @@ void CWindowActionsBar::executeCommand(const std::string& command) {
     }
 
     // Focus the window before executing any command to ensure it targets the correct window
-    const auto PWINDOW = m_pWindow.lock();
     if (PWINDOW) {
         g_pInputManager->m_forcedFocus = PWINDOW;
         g_pInputManager->refocus();

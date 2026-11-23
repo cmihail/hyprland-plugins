@@ -108,6 +108,7 @@ Each `window_actions_button` line follows this format:
 - **inactive_icon**: Unicode icon shown when condition is false/unset (or during normal state)
 - **active_icon**: Unicode icon shown when condition is true (or during active operations like dragging)
 - **command**: Shell command to execute when button is clicked, or special commands like `__movewindow__`
+  - `{address}` is replaced with the window's address (e.g. `0x60851d8be1c0`), so a command can target its own window: `hyprctl dispatch "hl.dsp.window.move({ workspace = 'special:minimized'; follow = false; window = 'address:{address}' })"`. Focusing alone is not enough for dispatchers that pick the active window themselves when two floating windows share a workspace
 - **condition** (optional): Window state to check for icon switching
 - **show_if** (optional): Window state the button is shown in; empty means every window. Hidden buttons leave no gap. Empty fields are dropped when parsing, so a `show_if` needs a non-empty `condition` before it
 

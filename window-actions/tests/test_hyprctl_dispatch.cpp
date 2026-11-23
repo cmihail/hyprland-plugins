@@ -38,3 +38,14 @@ TEST(HyprctlDispatchTest, LeavesOtherCommandsToTheShell) {
     EXPECT_FALSE(parseHyprctlDispatch("hyprctl dispatch exec ~/bin/x").has_value());
     EXPECT_FALSE(parseHyprctlDispatch("hyprctl dispatch exec $TERM").has_value());
 }
+
+TEST(ExpandWindowAddressTest, ReplacesEveryPlaceholder) {
+    EXPECT_EQ(expandWindowAddress("hyprctl dispatch \"hl.dsp.window.move({ workspace = 'special:minimized'; window = 'address:{address}' })\"", "0x60851d8be1c0"),
+              "hyprctl dispatch \"hl.dsp.window.move({ workspace = 'special:minimized'; window = 'address:0x60851d8be1c0' })\"");
+    EXPECT_EQ(expandWindowAddress("echo {address} {address}", "0xab"), "echo 0xab 0xab");
+}
+
+TEST(ExpandWindowAddressTest, LeavesCommandsWithoutPlaceholder) {
+    EXPECT_EQ(expandWindowAddress("hyprctl dispatch killactive", "0xab"), "hyprctl dispatch killactive");
+    EXPECT_EQ(expandWindowAddress("", "0xab"), "");
+}

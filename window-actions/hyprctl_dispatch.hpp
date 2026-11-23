@@ -36,3 +36,12 @@ inline std::optional<SHyprctlDispatch> parseHyprctlDispatch(const std::string& c
     args.erase(0, args.find_first_not_of(" \t"));
     return SHyprctlDispatch{rest.substr(0, space), args};
 }
+
+// Replaces every `{address}` in a button command with the decoration's window address, so a
+// command can name its own window instead of relying on which window Hyprland treats as active.
+inline std::string expandWindowAddress(std::string command, const std::string& address) {
+    static const std::string PLACEHOLDER = "{address}";
+    for (auto pos = command.find(PLACEHOLDER); pos != std::string::npos; pos = command.find(PLACEHOLDER, pos + address.size()))
+        command.replace(pos, PLACEHOLDER.size(), address);
+    return command;
+}
