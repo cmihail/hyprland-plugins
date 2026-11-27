@@ -36,10 +36,10 @@ A collection of custom plugins for Hyprland window manager, built for Hyprland v
 
 All plugins are built against **Hyprland v0.53.3** headers installed locally at:
 ```
-/home/cmihail/.local/include/hyprland/
+~/.local/include/hyprland/
 ```
 
-See `/home/cmihail/configs/hypr/LOCAL_BUILD.md` for complete Hyprland build documentation.
+See `~/configs/hypr/LOCAL_BUILD.md` for complete Hyprland build documentation.
 
 ## Building Plugins
 
@@ -48,13 +48,13 @@ See `/home/cmihail/configs/hypr/LOCAL_BUILD.md` for complete Hyprland build docu
 Ensure you have Hyprland v0.53.3 headers installed:
 
 ```bash
-ls /home/cmihail/.local/include/hyprland/src/
+ls ~/.local/include/hyprland/src/
 ```
 
 ### Build All Plugins
 
 ```bash
-cd /home/cmihail/hyprland-plugins
+cd ~/hyprland-plugins
 for plugin in mouse-gestures no-mouse window-actions workspace-overview; do
     echo "Building $plugin..."
     cd "$plugin"
@@ -66,7 +66,7 @@ done
 ### Build Individual Plugin
 
 ```bash
-cd /home/cmihail/hyprland-plugins/<plugin-name>
+cd ~/hyprland-plugins/<plugin-name>
 make clean
 make
 ```
@@ -76,7 +76,7 @@ make
 All plugin Makefiles use these settings for the local build:
 
 ```makefile
-HYPRLAND_HEADERS ?= /home/cmihail/.local/include
+HYPRLAND_HEADERS ?= $(HOME)/.local/include
 
 COMPILE_FLAGS = -shared -fPIC --no-gnu-unique -g -std=c++23 -Wall -Wextra \
     -Wno-unused-parameter -Wno-unused-value -Wno-missing-field-initializers \
@@ -92,16 +92,16 @@ Plugins are loaded via `~/configs/hypr/config/plugins.conf`:
 
 ```bash
 # Load plugins
-plugin = /home/cmihail/hyprland-plugins/mouse-gestures/mouse-gestures.so
-plugin = /home/cmihail/hyprland-plugins/no-mouse/no-mouse.so
-plugin = /home/cmihail/hyprland-plugins/window-actions/window-actions.so
-plugin = /home/cmihail/hyprland-plugins/workspace-overview/workspace-overview.so
+plugin = ~/hyprland-plugins/mouse-gestures/mouse-gestures.so
+plugin = ~/hyprland-plugins/no-mouse/no-mouse.so
+plugin = ~/hyprland-plugins/window-actions/window-actions.so
+plugin = ~/hyprland-plugins/workspace-overview/workspace-overview.so
 ```
 
 Or manually via hyprctl:
 
 ```bash
-hyprctl plugin load /home/cmihail/hyprland-plugins/<plugin-name>/<plugin-name>.so
+hyprctl plugin load ~/hyprland-plugins/<plugin-name>/<plugin-name>.so
 ```
 
 ## Common Build Errors & Solutions
@@ -118,7 +118,7 @@ hyprctl plugin load /home/cmihail/hyprland-plugins/<plugin-name>/<plugin-name>.s
 
 ```bash
 # Load plugin
-hyprctl plugin load /home/cmihail/hyprland-plugins/<plugin-name>/<plugin-name>.so
+hyprctl plugin load ~/hyprland-plugins/<plugin-name>/<plugin-name>.so
 
 # Verify loaded
 hyprctl plugin list
@@ -131,7 +131,7 @@ journalctl --user -u hyprland -f
 
 When updating Hyprland:
 
-1. Update Hyprland and dependencies (see `/home/cmihail/configs/hypr/LOCAL_BUILD.md`)
+1. Update Hyprland and dependencies (see `~/configs/hypr/LOCAL_BUILD.md`)
 2. Check Hyprland changelog for API changes
 3. Update plugin code if needed
 4. Rebuild all plugins
@@ -140,8 +140,8 @@ When updating Hyprland:
 ## Resources
 
 - **Hyprland Plugin API**: https://wiki.hyprland.org/Plugins/Development/Getting-Started/
-- **Local Build Docs**: `/home/cmihail/configs/hypr/LOCAL_BUILD.md`
-- **Hyprland Headers**: `/home/cmihail/.local/include/hyprland/`
+- **Local Build Docs**: `~/configs/hypr/LOCAL_BUILD.md`
+- **Hyprland Headers**: `~/.local/include/hyprland/`
 
 ## Notes for hyprland version updates
 
@@ -149,7 +149,7 @@ When updating Hyprland:
 - window-actions had two critical crash bugs fixed (nullptr and bad_optional_access)
 - Always rebuild plugins after Hyprland updates
 - Use this migration guide when Hyprland API changes occur
-- Check `/home/cmihail/configs/hypr/LOCAL_BUILD.md` for Hyprland build details
+- Check `~/configs/hypr/LOCAL_BUILD.md` for Hyprland build details
 - Hyprland 0.56 Lua config (`hyprland.lua`): `addConfigValue`/`getConfigValue`/`addConfigKeyword` do nothing there, so settings use `addConfigValueV2` (works for both managers) and are set with `hl.config({ plugin = { window_actions = { button_size = 18 } } })`; colors take strings such as `"rgba(33ccffee)"`.
 - Under Lua each plugin exposes `hl.plugin.<ns>.dispatch(arg)` with the legacy dispatcher argument (`workspace_overview`, `mouse_gestures`, `no_mouse`, `copy_indicator`; no-mouse also takes `"letter-A"`..`"letter-Z"`), plus `hl.plugin.window_actions.add_button(str)` and `hl.plugin.mouse_gestures.add_gesture(str)` taking the old `window_actions_button`/`gesture_action` values. Load with `hl.plugin.load(path)` and guard with `if hl.plugin.<ns> then ... end`.
 - Under Lua, mouse-gestures records into `~/.config/hypr/config/mouse_gestures.lua` (`return { "cmd|points", ... }`), and window-actions/mouse-gestures run plain `hyprctl dispatch <name> <args>` commands in-process because `hyprctl dispatch` evaluates Lua there.

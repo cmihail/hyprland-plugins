@@ -21,7 +21,7 @@ A Hyprland plugin that displays a clipboard emoji (📋) at the mouse cursor pos
 ### Building
 
 ```bash
-cd /home/cmihail/hyprland-plugins/copy-indicator
+cd ~/hyprland-plugins/copy-indicator
 make clean
 make
 ```
@@ -31,13 +31,13 @@ make
 Add to your Hyprland plugins configuration (`~/configs/hypr/config/plugins.conf`):
 
 ```bash
-plugin = /home/cmihail/hyprland-plugins/copy-indicator/copy-indicator.so
+plugin = ~/hyprland-plugins/copy-indicator/copy-indicator.so
 ```
 
 Or load manually:
 
 ```bash
-hyprctl plugin load /home/cmihail/hyprland-plugins/copy-indicator/copy-indicator.so
+hyprctl plugin load ~/hyprland-plugins/copy-indicator/copy-indicator.so
 ```
 
 ## Usage
