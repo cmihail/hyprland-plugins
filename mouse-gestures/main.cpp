@@ -2052,6 +2052,22 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     return {"mouse-gestures", "Mouse gestures for Hyprland", "cmihail", "1.0"};
 }
 
+// Process any pending gesture changes synchronously before exit
+// Lock the mutex to ensure no background threads are writing
+static void flushPendingGestureChanges() {
+    std::lock_guard<std::mutex> lock(g_fileWriteMutex);
+    if (!g_pendingGestureAdditions.empty()) {
+        for (const auto& strokeData : g_pendingGestureAdditions) {
+            addGestureToConfig(strokeData);
+        }
+        g_pendingGestureAdditions.clear();
+    }
+    if (!g_pendingGestureDeletions.empty()) {
+        batchDeleteGesturesFromConfig(g_pendingGestureDeletions);
+        g_pendingGestureDeletions.clear();
+    }
+}
+
 APICALL EXPORT void PLUGIN_EXIT() {
     try {
         // Set shutdown flag FIRST to prevent render hook from adding new overlays
@@ -2061,21 +2077,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
         // Exit record mode to prevent overlay rendering
         g_recordMode = false;
 
-        // Process any pending gesture changes synchronously before exit
-        // Lock the mutex to ensure no background threads are writing
-        {
-            std::lock_guard<std::mutex> lock(g_fileWriteMutex);
-            if (!g_pendingGestureAdditions.empty()) {
-                for (const auto& strokeData : g_pendingGestureAdditions) {
-                    addGestureToConfig(strokeData);
-                }
-                g_pendingGestureAdditions.clear();
-            }
-            if (!g_pendingGestureDeletions.empty()) {
-                batchDeleteGesturesFromConfig(g_pendingGestureDeletions);
-                g_pendingGestureDeletions.clear();
-            }
-        }
+        flushPendingGestureChanges();
 
         // Unhook all event handlers to prevent callbacks from running
         // during cleanup. This automatically unregisters the callbacks.
@@ -2083,6 +2085,12 @@ APICALL EXPORT void PLUGIN_EXIT() {
         g_mouseMoveHook.reset();
         g_mouseAxisHook.reset();
         g_renderHook.reset();
+
+        // Hyprland frees the pass only when the next frame begins, after this .so is unmapped.
+        if (g_pHyprRenderer)
+            g_pHyprRenderer->m_renderPass.removeAllOfType("CMouseGestureOverlay");
+        g_recordAnimSize.clear();
+        g_recordAnimPos.clear();
 
         // Clear gesture state after hooks are removed
         g_gestureState.timestampedPath.clear();
