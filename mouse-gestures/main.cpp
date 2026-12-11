@@ -45,6 +45,7 @@
 #include "config.hpp"
 #include "hyprctl_dispatch.hpp"
 #include "lua_gesture_file.hpp"
+#include "reentry_guard.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -100,6 +101,7 @@ std::vector<GestureAction> g_gestureActions;
 bool g_recordMode = false;
 bool g_lastRecordMode = false;
 bool g_pluginShuttingDown = false;
+bool g_replayingClick = false;
 std::string g_configFilePath;
 bool g_useLuaConfig = false;
 Vector2D g_lastMousePos = {0, 0};
@@ -1316,22 +1318,24 @@ static void handleGestureDetected() {
     }
 }
 
-// Handle no gesture detected - replay press and release events
+// Handle no gesture detected - replay press and release events through Hyprland's input path, so
+// keybinds, focus and other plugins' listeners see the click as they would see real input.
 static void replayButtonEvents(uint32_t releaseTimeMs) {
-    if (!g_pSeatManager) {
+    if (!g_pInputManager) {
         return;
     }
 
-    g_pSeatManager->sendPointerButton(
-        g_gestureState.pressTimeMs,
-        g_gestureState.pressButton,
-        WL_POINTER_BUTTON_STATE_PRESSED
-    );
-    g_pSeatManager->sendPointerButton(
-        releaseTimeMs,
-        g_gestureState.pressButton,
-        WL_POINTER_BUTTON_STATE_RELEASED
-    );
+    const uint32_t pressTimeMs = g_gestureState.pressTimeMs;
+    const uint32_t button = g_gestureState.pressButton;
+    CReentryGuard guard(g_replayingClick);
+    const IPointer::SButtonEvent press = {
+        .timeMs = pressTimeMs, .button = button, .state = WL_POINTER_BUTTON_STATE_PRESSED,
+        .mouse = true};
+    const IPointer::SButtonEvent release = {
+        .timeMs = releaseTimeMs, .button = button, .state = WL_POINTER_BUTTON_STATE_RELEASED,
+        .mouse = true};
+    g_pInputManager->onMouseButton(press, nullptr);
+    g_pInputManager->onMouseButton(release, nullptr);
 }
 
 // Check if drag threshold is exceeded within time window
@@ -1642,141 +1646,160 @@ static int luaDispatch(lua_State* L) {
     return ok ? 0 : lua_error(L);
 }
 
+static bool anyRecordMonitorClosing() {
+    for (const auto& [mon, closing] : g_recordModeClosing) {
+        if (closing) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Handle delete button clicks in record mode
+static void handleRecordDeleteClick(Event::SCallbackInfo& info) {
+    if (!g_pInputManager) {
+        return;
+    }
+
+    const Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
+    auto monitor = State::monitorState()->query().vec(mousePos).run();
+
+    int deleteButtonIndex = getDeleteButtonAtPosition(mousePos, monitor);
+
+    if (deleteButtonIndex >= 0) {
+        // Capture the gesture data BEFORE animating removal
+        if (static_cast<size_t>(deleteButtonIndex) < g_gestureActions.size()) {
+            std::string gestureStrokeData =
+                g_gestureActions[deleteButtonIndex].pattern.serialize();
+
+            // Add to pending deletions list
+            g_pendingGestureDeletions.push_back(gestureStrokeData);
+
+            // Start removal animation (gesture will be erased when animation completes)
+            startGestureRemovalAnimation(deleteButtonIndex);
+        }
+
+        // Redraw to show animation
+        damageAllMonitors();
+
+        // Consume the event and keep record mode on
+        info.cancelled = true;
+        return;
+    } else {
+        // Delete button pressed but not on a delete button - exit record mode
+        startRecordModeCloseAnimation();
+
+        // Consume the event to prevent it from going through
+        info.cancelled = true;
+        return;
+    }
+}
+
+static void handleDragPress(
+    const IPointer::SButtonEvent& e, uint32_t dragButton, Event::SCallbackInfo& info) {
+    // Drag button pressed - record position and time
+    if (!g_pInputManager) {
+        return;
+    }
+
+    const Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
+
+    // In record mode, only allow gesture recording in the right square
+    if (g_recordMode) {
+        auto monitor = State::monitorState()->query().vec(mousePos).run();
+        if (!isInsideRecordSquare(mousePos, monitor)) {
+            // Not in the right square - consume event but don't record gesture
+            info.cancelled = true;
+            return;
+        }
+    }
+
+    auto now = std::chrono::steady_clock::now();
+    g_gestureState.rightButtonPressed = true;
+    g_gestureState.mouseDownPos = mousePos;
+    g_gestureState.dragDetected = false;
+    g_gestureState.path.clear();
+    g_gestureState.path.push_back(mousePos);
+    g_gestureState.timestampedPath.clear();
+    g_gestureState.timestampedPath.push_back({mousePos, now});
+    g_gestureState.pressTime = now;
+    g_gestureState.pressButton = dragButton;
+    g_gestureState.pressTimeMs = e.timeMs;
+
+    // Consume the press - will replay on release if no drag detected
+    info.cancelled = true;
+}
+
+static void handleDragRelease(const IPointer::SButtonEvent& e, Event::SCallbackInfo& info) {
+    // Drag button released
+    if (g_gestureState.dragDetected) {
+        handleGestureDetected();
+    } else {
+        // No drag detected - clear trail immediately
+        g_gestureState.timestampedPath.clear();
+        replayButtonEvents(e.timeMs);
+    }
+
+    // Always consume the release event
+    info.cancelled = true;
+
+    // Reset state
+    g_gestureState.reset();
+}
+
+static void onMouseButton(const IPointer::SButtonEvent& e, Event::SCallbackInfo& info) {
+    // Our own replayed click, or an event a plugin loaded earlier took and may send again.
+    if (g_replayingClick || info.cancelled)
+        return;
+
+    // Get configured drag button (default: BTN_RIGHT = 273)
+    if (!g_config.dragButton) {
+        return;
+    }
+
+    const uint32_t dragButton = static_cast<uint32_t>(g_config.dragButton->value());
+
+    // Get configured delete gesture button (default: BTN_LEFT = 272)
+    const uint32_t deleteButton = g_config.deleteGestureButton ?
+        static_cast<uint32_t>(g_config.deleteGestureButton->value()) : 272;
+
+    const bool pressed = e.state == WL_POINTER_BUTTON_STATE_PRESSED;
+
+    // Block interactions during closing animation
+    if (g_recordMode && anyRecordMonitorClosing()) {
+        info.cancelled = true;
+        return;
+    }
+
+    if (g_recordMode && e.button == deleteButton && pressed) {
+        handleRecordDeleteClick(info);
+        return;
+    }
+
+    // If in record mode and a non-drag/non-delete button is pressed, exit record mode
+    if (g_recordMode && e.button != dragButton && e.button != deleteButton && pressed) {
+        startRecordModeCloseAnimation();
+
+        // Consume the event to prevent it from going through
+        info.cancelled = true;
+        return;
+    }
+
+    // Only handle configured drag button for gesture detection
+    if (e.button != dragButton)
+        return;
+
+    if (pressed)
+        handleDragPress(e, dragButton, info);
+    else
+        handleDragRelease(e, info);
+}
+
 static void setupMouseButtonHook() {
     g_mouseButtonHook = Event::bus()->m_events.input.mouse.button.listen(
         [](IPointer::SButtonEvent e, Event::SCallbackInfo& info) {
         try {
-
-            // Get configured drag button (default: BTN_RIGHT = 273)
-            if (!g_config.dragButton) {
-                return;
-            }
-
-            const uint32_t dragButton = static_cast<uint32_t>(g_config.dragButton->value());
-
-            // Get configured delete gesture button (default: BTN_LEFT = 272)
-            const uint32_t deleteButton = g_config.deleteGestureButton ?
-                static_cast<uint32_t>(g_config.deleteGestureButton->value()) : 272;
-
-            // Check if any monitor is closing
-            bool anyMonitorClosing = false;
-            for (const auto& [mon, closing] : g_recordModeClosing) {
-                if (closing) {
-                    anyMonitorClosing = true;
-                    break;
-                }
-            }
-
-            // Block interactions during closing animation
-            if (g_recordMode && anyMonitorClosing) {
-                info.cancelled = true;
-                return;
-            }
-
-            // Handle delete button clicks in record mode
-            if (g_recordMode && e.button == deleteButton &&
-                e.state == WL_POINTER_BUTTON_STATE_PRESSED) {
-                if (!g_pInputManager) {
-                    return;
-                }
-
-                const Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
-                auto monitor = State::monitorState()->query().vec(mousePos).run();
-
-                int deleteButtonIndex = getDeleteButtonAtPosition(mousePos, monitor);
-
-                if (deleteButtonIndex >= 0) {
-                    // Capture the gesture data BEFORE animating removal
-                    if (static_cast<size_t>(deleteButtonIndex) <
-                        g_gestureActions.size()) {
-                        std::string gestureStrokeData =
-                            g_gestureActions[deleteButtonIndex].pattern.serialize();
-
-                        // Add to pending deletions list
-                        g_pendingGestureDeletions.push_back(gestureStrokeData);
-
-                        // Start removal animation (gesture will be erased when animation completes)
-                        startGestureRemovalAnimation(deleteButtonIndex);
-                    }
-
-                    // Redraw to show animation
-                    damageAllMonitors();
-
-                    // Consume the event and keep record mode on
-                    info.cancelled = true;
-                    return;
-                } else {
-                    // Delete button pressed but not on a delete button - exit record mode
-                    startRecordModeCloseAnimation();
-
-                    // Consume the event to prevent it from going through
-                    info.cancelled = true;
-                    return;
-                }
-            }
-
-            // If in record mode and a non-drag/non-delete button is pressed, exit record mode
-            if (g_recordMode && e.button != dragButton && e.button != deleteButton &&
-                e.state == WL_POINTER_BUTTON_STATE_PRESSED) {
-                startRecordModeCloseAnimation();
-
-                // Consume the event to prevent it from going through
-                info.cancelled = true;
-                return;
-            }
-
-            // Only handle configured drag button for gesture detection
-            if (e.button != dragButton)
-                return;
-
-            if (e.state == WL_POINTER_BUTTON_STATE_PRESSED) {
-                // Drag button pressed - record position and time
-                if (!g_pInputManager) {
-                    return;
-                }
-
-                const Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
-
-                // In record mode, only allow gesture recording in the right square
-                if (g_recordMode) {
-                    auto monitor = State::monitorState()->query().vec(mousePos).run();
-                    if (!isInsideRecordSquare(mousePos, monitor)) {
-                        // Not in the right square - consume event but don't record gesture
-                        info.cancelled = true;
-                        return;
-                    }
-                }
-
-                auto now = std::chrono::steady_clock::now();
-                g_gestureState.rightButtonPressed = true;
-                g_gestureState.mouseDownPos = mousePos;
-                g_gestureState.dragDetected = false;
-                g_gestureState.path.clear();
-                g_gestureState.path.push_back(mousePos);
-                g_gestureState.timestampedPath.clear();
-                g_gestureState.timestampedPath.push_back({mousePos, now});
-                g_gestureState.pressTime = now;
-                g_gestureState.pressButton = dragButton;
-                g_gestureState.pressTimeMs = e.timeMs;
-
-                // Consume the press - will replay on release if no drag detected
-                info.cancelled = true;
-            } else {
-                // Drag button released
-                if (g_gestureState.dragDetected) {
-                    handleGestureDetected();
-                } else {
-                    // No drag detected - clear trail immediately
-                    g_gestureState.timestampedPath.clear();
-                    replayButtonEvents(e.timeMs);
-                }
-
-                // Always consume the release event
-                info.cancelled = true;
-
-                // Reset state
-                g_gestureState.reset();
-            }
+            onMouseButton(e, info);
         } catch (const std::exception&) {
             // Catch all exceptions to prevent crashing Hyprland
             // Reset state on error and clear trail

@@ -32,6 +32,12 @@ A collection of custom plugins for Hyprland window manager, built for Hyprland v
 
 [Full Documentation](workspace-overview/README.md)
 
+### 5. Radial Menu
+**Status**: 🧪 New
+**Description**: Detects right and middle click pressed together and asks the rusty-radial-menu daemon to open its ring of shortcuts at the cursor. Plain clicks still reach the app
+
+[Full Documentation](radial-menu/README.md)
+
 ## Local Build Setup
 
 All plugins are built against **Hyprland v0.53.3** headers installed locally at:
