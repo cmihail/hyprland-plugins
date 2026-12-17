@@ -38,6 +38,12 @@ A collection of custom plugins for Hyprland window manager, built for Hyprland v
 
 [Full Documentation](radial-menu/README.md)
 
+### 6. Cursor Alert
+**Status**: 🧪 New
+**Description**: Turns the cursor yellow for warnings and red for errors. rusty-de sets the color from notifications, urgent windows and the network state
+
+[Full Documentation](cursor-alert/README.md)
+
 ## Local Build Setup
 
 All plugins are built against **Hyprland v0.53.3** headers installed locally at:
