@@ -8,6 +8,8 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -126,9 +128,9 @@ void onButton(IPointer::SButtonEvent e, Event::SCallbackInfo& info) {
     SClickDecision d   = pressed ? g_filter.onPress(e.button, e.timeMs, {pos.x, pos.y})
                                  : g_filter.onRelease(e.button, e.timeMs);
     applyDecision(d);
-    if (d.openMenu) {
-        if (requestMenu(pos)) {
-            // The menu owns the rest of both clicks.
+    if (d.openMenu || d.openNotifications) {
+        if (d.openMenu ? requestMenu(pos) : sendToDaemon("notifications")) {
+            // The daemon owns the rest of both clicks.
             g_swallowButtons.insert(e.button);
             g_swallowButtons.insert(g_filter.heldButton());
             info.cancelled = true;
@@ -149,22 +151,34 @@ void onMove(Vector2D, Event::SCallbackInfo&) {
     applyDecision(g_filter.onMotion({pos.x, pos.y}));
 }
 
-// hl.plugin.radial_menu.set_trigger(button_a, button_b, chord_ms), called by the daemon through
-// hyprctl eval.
-int luaSetTrigger(lua_State* L) {
-    const lua_Integer a  = luaL_checkinteger(L, 1);
-    const lua_Integer b  = luaL_checkinteger(L, 2);
-    const lua_Integer ms = luaL_checkinteger(L, 3);
+// Reads a chord's two buttons from the Lua stack. Raises a Lua error when they are not usable.
+std::pair<uint32_t, uint32_t> checkChord(lua_State* L, int first) {
+    const lua_Integer a = luaL_checkinteger(L, first);
+    const lua_Integer b = luaL_checkinteger(L, first + 1);
     for (const lua_Integer button : {a, b}) {
         if (button < 0x110 || button > 0x117)
-            return luaL_error(L, "radial_menu.set_trigger: button %d is not a mouse button "
-                                 "(272-279)", (int)button);
+            luaL_error(L, "radial_menu.set_trigger: button %d is not a mouse button (272-279)",
+                       (int)button);
     }
     if (a == b)
-        return luaL_error(L, "radial_menu.set_trigger: the two chord buttons must differ");
+        luaL_error(L, "radial_menu.set_trigger: the two chord buttons must differ");
+    return {(uint32_t)a, (uint32_t)b};
+}
+
+// hl.plugin.radial_menu.set_trigger(button_a, button_b, chord_ms[, notif_a, notif_b]), called by
+// the daemon through hyprctl eval. Without the last two the notifications chord is off.
+int luaSetTrigger(lua_State* L) {
+    const auto        menu = checkChord(L, 1);
+    const lua_Integer ms   = luaL_checkinteger(L, 3);
     if (ms < 20 || ms > 500)
         return luaL_error(L, "radial_menu.set_trigger: chord_ms %d is outside 20-500", (int)ms);
-    if ((uint32_t)a != g_filter.config.buttonA || (uint32_t)b != g_filter.config.buttonB) {
+    std::pair<uint32_t, uint32_t> notifications{0, 0};
+    if (!lua_isnoneornil(L, 4))
+        notifications = checkChord(L, 4);
+
+    auto& config = g_filter.config;
+    if (menu != std::pair{config.buttonA, config.buttonB} ||
+        notifications != std::pair{config.notificationsA, config.notificationsB}) {
         // A press held for the old buttons must still reach the app.
         if (g_filter.state() == CClickFilter::eState::HELD)
             replayHeldPress();
@@ -172,9 +186,9 @@ int luaSetTrigger(lua_State* L) {
         if (g_timer)
             g_timer->updateTimeout(std::nullopt);
     }
-    g_filter.config.buttonA  = a;
-    g_filter.config.buttonB  = b;
-    g_filter.config.windowMs = ms;
+    std::tie(config.buttonA, config.buttonB)               = menu;
+    std::tie(config.notificationsA, config.notificationsB) = notifications;
+    config.windowMs                                        = ms;
     return 0;
 }
 
@@ -209,7 +223,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     // A running daemon answers with set_trigger, so a reloaded plugin gets its configured buttons.
     sendToDaemon("hello");
 
-    return {"radial-menu", "Mouse chord detection for rusty-radial-menu", "cmihail", "3.0"};
+    return {"radial-menu", "Mouse chord detection for rusty-radial-menu", "cmihail", "3.1"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

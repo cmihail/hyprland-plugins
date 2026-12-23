@@ -119,3 +119,58 @@ TEST(ClickFilter, ConfiguredButtonsAreUsed) {
     f.onPress(BACK, 1200, {0, 0});
     EXPECT_TRUE(f.onPress(RIGHT, 1220, {0, 0}).openMenu);
 }
+
+namespace {
+CClickFilter filterWithBothChords() {
+    CClickFilter f;
+    f.config.buttonA        = LEFT;
+    f.config.buttonB        = MIDDLE;
+    f.config.notificationsA = RIGHT;
+    f.config.notificationsB = MIDDLE;
+    return f;
+}
+}
+
+TEST(ClickFilter, SecondButtonDecidesBetweenTheChords) {
+    auto f = filterWithBothChords();
+    f.onPress(MIDDLE, 1000, {10, 10});
+    auto d = f.onPress(RIGHT, 1030, {10, 10});
+    EXPECT_TRUE(d.consume);
+    EXPECT_TRUE(d.disarmTimer);
+    EXPECT_TRUE(d.openNotifications);
+    EXPECT_FALSE(d.openMenu);
+    EXPECT_EQ(f.state(), CClickFilter::eState::IDLE);
+
+    f.onPress(MIDDLE, 2000, {10, 10});
+    d = f.onPress(LEFT, 2030, {10, 10});
+    EXPECT_TRUE(d.openMenu);
+    EXPECT_FALSE(d.openNotifications);
+
+    f.onPress(RIGHT, 3000, {10, 10});
+    EXPECT_TRUE(f.onPress(MIDDLE, 3030, {10, 10}).openNotifications);
+}
+
+TEST(ClickFilter, ButtonsOfDifferentChordsAreNotAChord) {
+    auto f = filterWithBothChords();
+    f.onPress(LEFT, 1000, {10, 10});
+    auto d = f.onPress(RIGHT, 1030, {10, 10});
+    EXPECT_TRUE(d.replayPress);
+    EXPECT_FALSE(d.consume);
+    EXPECT_FALSE(d.openMenu);
+    EXPECT_FALSE(d.openNotifications);
+}
+
+TEST(ClickFilter, NotificationsChordRespectsTheWindow) {
+    auto f = filterWithBothChords();
+    f.onPress(RIGHT, 1000, {10, 10});
+    auto d = f.onPress(MIDDLE, 1200, {10, 10});
+    EXPECT_TRUE(d.replayPress);
+    EXPECT_FALSE(d.openNotifications);
+}
+
+TEST(ClickFilter, NotificationsChordIsOffByDefault) {
+    CClickFilter f;
+    f.config.buttonA = LEFT;
+    EXPECT_FALSE(f.onPress(RIGHT, 1000, {10, 10}).consume);
+    EXPECT_FALSE(f.isChordButton(0));
+}
