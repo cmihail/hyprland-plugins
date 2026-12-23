@@ -24,6 +24,7 @@
 
 #include "globals.hpp"
 #include "hyprctl_dispatch.hpp"
+#include "press_guard.hpp"
 #include "WindowActionsPassElement.hpp"
 
 using Render::GL::g_pHyprOpenGL;
@@ -134,6 +135,9 @@ bool CWindowActionsBar::inputIsValid() {
 }
 
 void CWindowActionsBar::onMouseButton(SCallbackInfo& info, IPointer::SButtonEvent e) {
+    if (shouldIgnoreButtonEvent(info.cancelled, e.state == WL_POINTER_BUTTON_STATE_PRESSED))
+        return;
+
     if (!inputIsValid())
         return;
 

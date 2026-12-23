@@ -1,6 +1,6 @@
 TEST_TARGET = window-actions-tests
 
-TEST_SOURCES = test_main.cpp test_standalone.cpp test_button_config.cpp test_hyprctl_dispatch.cpp
+TEST_SOURCES = test_main.cpp test_standalone.cpp test_button_config.cpp test_hyprctl_dispatch.cpp test_press_guard.cpp
 PLUGIN_SOURCES =
 
 COMPILE_FLAGS = -std=c++23 -Wall -Wextra -Wno-unused-parameter -Wno-unused-value -Wno-missing-field-initializers -Wno-narrowing -Wno-pointer-arith
